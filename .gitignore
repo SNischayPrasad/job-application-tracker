@@ -1,0 +1,15 @@
+node_modules/
+dist/
+.next/
+.env
+.env.local
+*.log
+.pgdata/
+storage/
+test-results/
+playwright-report/
+__pycache__/
+.pytest_cache/
+screenshots/raw/
+next-env.d.ts
+*.tsbuildinfo

@@ -1,0 +1,67 @@
+# Full stack: docker compose -f infra/docker-compose.yml up --build
+# Then seed demo data: docker compose -f infra/docker-compose.yml exec api npm run db:seed
+services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: jobtracker
+    ports: ["5432:5432"]
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      retries: 10
+
+  redis:
+    image: redis:7
+    ports: ["6379:6379"]
+
+  minio:
+    image: minio/minio:latest
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: minio
+      MINIO_ROOT_PASSWORD: minio12345
+    ports: ["9000:9000", "9001:9001"]
+    volumes: [minio:/data]
+
+  api:
+    build: ../apps/api
+    environment:
+      DATABASE_URL: postgresql://postgres:postgres@db:5432/jobtracker
+      JWT_SECRET: change-me
+      REDIS_HOST: redis
+      NLP_URL: http://nlp:8000
+      STORAGE_DIR: /data/docs
+    volumes: [docs:/data]
+    depends_on:
+      db: { condition: service_healthy }
+      redis: { condition: service_started }
+    ports: ["3001:3001"]
+
+  worker:
+    build: ../apps/api
+    command: ["node", "dist/worker/reminder.worker.js"]
+    environment:
+      DATABASE_URL: postgresql://postgres:postgres@db:5432/jobtracker
+      REDIS_HOST: redis
+      REMINDER_DIR: /data/reminders
+    volumes: [docs:/data]
+    depends_on: [api, redis]
+
+  web:
+    build:
+      context: ../apps/web
+      args: { API_URL: "http://api:3001" }
+    depends_on: [api]
+    ports: ["3000:3000"]
+
+  nlp:
+    build: ../apps/nlp
+    ports: ["8000:8000"]
+
+volumes:
+  pgdata:
+  minio:
+  docs:
